@@ -238,7 +238,9 @@ pub struct McpTuningField {
     pub key: String,
     /// Human-readable label for the MCP Tuning settings form.
     pub label: String,
-    /// Help text rendered below the field in the settings form.
+    /// Help text rendered below the field in the settings form. A missing
+    /// value reads as empty, as deckwatch reads it.
+    #[serde(default)]
     pub description: String,
     /// Example value shown as the input placeholder when no value is saved.
     #[serde(default)]
@@ -709,16 +711,21 @@ impl ResourceDeprovisionResult {
 /// A Kubernetes object in the application's namespace, identified by API
 /// version, kind and name.
 ///
-/// Used in [`ResourceDeprovisionResult::delete_kubernetes_resources`]. Use
-/// [`KubernetesObjectRef::service_account`] or [`KubernetesObjectRef::job`] to
-/// construct the kinds deckwatch deletes.
+/// Used in [`ResourceDeprovisionResult::delete_kubernetes_resources`] and
+/// [`PluginEvent::object`]. Use [`KubernetesObjectRef::service_account`] or
+/// [`KubernetesObjectRef::job`] to construct the kinds deckwatch deletes. A
+/// missing field reads as empty, as deckwatch reads it; deckwatch refuses to
+/// delete an object with an empty API version, kind or name.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KubernetesObjectRef {
     /// API version, e.g. `"v1"` or `"batch/v1"`.
+    #[serde(default)]
     pub api_version: String,
     /// Object kind, e.g. `"ServiceAccount"` or `"Job"`.
+    #[serde(default)]
     pub kind: String,
     /// Object name.
+    #[serde(default)]
     pub name: String,
 }
 
@@ -1596,6 +1603,16 @@ mod tests {
         assert_eq!(back.default.as_deref(), Some("acme-{namespace}-{app}"));
     }
 
+    /// deckwatch (v0.6.7 and 0.7.0) defaults `description`, so a host built
+    /// on the SDK must too.
+    #[test]
+    fn mcp_tuning_field_description_may_be_missing() {
+        let field: McpTuningField =
+            serde_json::from_str(r#"{"key":"style","label":"Style"}"#).unwrap();
+        assert_eq!(field.key, "style");
+        assert_eq!(field.description, "");
+    }
+
     #[test]
     fn min_deckwatch_version_round_trips() {
         let m = PluginMetadata {
@@ -1824,6 +1841,27 @@ mod tests {
             r.delete_kubernetes_resources
         );
         assert_eq!(back.message, "Deleted IAM role");
+    }
+
+    /// deckwatch 0.7.0 defaults every field of an object reference, in events
+    /// and in `delete_kubernetes_resources`.
+    #[test]
+    fn kubernetes_object_ref_fields_may_be_missing() {
+        let event: PluginEvent = serde_json::from_str(
+            r#"{"severity":"info","code":"p.job","message":"m","object":{"kind":"Job"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            event.object,
+            Some(KubernetesObjectRef::new("", "Job", "")),
+            "the event and its object survive"
+        );
+        let result: ResourceDeprovisionResult =
+            serde_json::from_str(r#"{"delete_kubernetes_resources":[{"name":"x"}]}"#).unwrap();
+        assert_eq!(
+            result.delete_kubernetes_resources,
+            [KubernetesObjectRef::new("", "", "x")]
+        );
     }
 
     #[test]
