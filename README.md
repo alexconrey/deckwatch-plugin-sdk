@@ -17,6 +17,7 @@ deckwatch keeps its own hand-written copy of these types. Where the two differ, 
 - [How a plugin works](#how-a-plugin-works)
 - [Quick start](#quick-start)
 - [Events and tracing](#events-and-tracing)
+- [Agent Skills](#agent-skills)
 - [Type reference](#type-reference)
 - [Host behaviour](#host-behaviour)
 - [Known host issues](#known-host-issues)
@@ -340,6 +341,131 @@ The `deckwatch_plugin_sdk::telemetry` module holds the names that hosts and plug
 | `code::POLICY_REJECTED` | `plugin.policy_rejected` | A host policy refused something the plugin asked for |
 | `code::FIELDS_RELEASED` | `plugin.fields_released` | *0.10.1.* Informational: the host released the fields that provisioned resources had added to a workload, because its application has none left (see [provisioning](#provisioning)) |
 
+## Agent Skills
+
+*0.10.2.* A plugin can contribute [Agent Skills](https://agentskills.io/specification) through `metadata()`. A skill is a directory of Markdown instructions, with a `SKILL.md` at its root, that an AI agent loads when a task calls for it. A host serves a plugin's skills over MCP with the Skills extension (`io.modelcontextprotocol/skills`), at `skill://<name>/SKILL.md` and `skill://<name>/<path>`, only while the plugin is enabled. So a cloud-provisioning plugin can ship its provisioning workflow, and installs without that plugin never see it.
+
+**No deckwatch release reads `skills` yet.** deckwatch v0.7.0 and v0.6.7 ignore the field: a plugin that sends it loads and runs exactly as before. Serving plugin skills is [deckwatch#430](https://github.com/alexconrey/deckwatch/issues/430).
+
+### Writing a skill
+
+Give each skill its own directory in the plugin crate, named after the skill. The name starts with your plugin's name (`PluginMetadata.name`) and `-`:
+
+```text
+my-deckwatch-plugin/
+├── Cargo.toml
+├── skills/
+│   └── vault-opt-in/
+│       └── SKILL.md
+└── src/
+    └── lib.rs
+```
+
+`SKILL.md` starts with YAML frontmatter: the skill's `name`, and a `description` of what it does and when to use it, which is what an agent sees before it loads the skill. The Markdown after it is what the agent reads once it does:
+
+```markdown
+---
+name: vault-opt-in
+description: Opt a Deployment in to the vault plugin, which adds VAULT_ADDR to its first container. Use when an application needs Vault's address, or a Deployment is missing VAULT_ADDR.
+---
+
+# Opt a Deployment in to Vault
+
+The vault plugin adds `VAULT_ADDR` to the first container of each Deployment
+whose `metadata.annotations` has `myorg.io/vault: "enabled"`. It ignores the
+pod template's annotations.
+
+To opt a Deployment in, add that annotation to its `metadata.annotations`. To
+check one, look for the annotation, then for `VAULT_ADDR` in its first
+container.
+```
+
+Return it from `metadata()` with [`include_skill!`](#include_skill), which embeds the skill's files in the plugin when it's built, and check the rules in a test:
+
+```rust
+use deckwatch_plugin_sdk::{include_skill, PluginMetadata};
+use extism_pdk::*;
+
+#[plugin_fn]
+pub fn metadata() -> FnResult<Json<PluginMetadata>> {
+    Ok(Json(metadata_inner()))
+}
+
+// Plain function so it can be unit-tested on the host.
+fn metadata_inner() -> PluginMetadata {
+    PluginMetadata {
+        name: "vault".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        description: "Injects VAULT_ADDR into opted-in deployments".into(),
+        skills: vec![include_skill!("skills/vault-opt-in")],
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skills_are_valid() {
+        assert_eq!(metadata_inner().validate_skills(), Ok(()));
+    }
+}
+```
+
+`validate_skills()` returns every rule the skills break, as [`SkillError`s](#rules) whose `Display` explains each one.
+
+### `include_skill!`
+
+```rust
+include_skill!("skills/<name>")
+include_skill!("skills/<name>", ["references/<file>.md", "scripts/<file>.sh"])
+```
+
+Builds a [`PluginSkill`](#pluginskill) from a skill directory in the plugin crate, embedding its files with `include_str!`:
+
+- The first argument is the skill's directory, relative to the crate root (the directory with `Cargo.toml`), with `/` between directories. Its last component is the skill's name.
+- `SKILL.md` is always included. List the skill's other files in the second argument, relative to its directory. A file you don't list isn't included, so list every file the skill refers to.
+- Both arguments must be string literals. A missing file fails the build, and Cargo rebuilds the plugin when a listed file changes.
+- It expands to `PluginSkill::new(name)` and one `.with_file(path, include_str!(…))` per file, and you can build a `PluginSkill` that way yourself. Paths are stored as written, so validation sees a `..` or any other path problem.
+
+### Rules
+
+[`PluginSkill::validate(plugin_name)`](#pluginskill) checks one skill. `skills::validate(plugin_name, skills)` checks a plugin's list, adding the rules about its skills together, and `PluginMetadata::validate_skills()` calls it with the metadata's own `name` and `skills`. All three return `Result<(), Vec<skills::SkillError>>`: `Ok`, or every rule broken. `SkillError` is `#[non_exhaustive]` and implements `std::error::Error`. Each rule has a variant:
+
+| Error | Rule |
+|---|---|
+| `InvalidPluginName` | The plugin's name can itself start a skill name: 1 to 62 characters, each `a`–`z`, `0`–`9` or `-`, with no hyphen at either end and no two in a row. A plugin without skills is valid whatever its name |
+| `InvalidName` | The skill's name is 1 to 64 characters (`MAX_NAME_CHARS`), each `a`–`z`, `0`–`9` or `-`, with no hyphen at either end and no two in a row (`skills::is_valid_name`) |
+| `MissingPrefix` | The skill's name starts with the plugin's name and `-`, e.g. `aws-provision-rds` for the `aws` plugin |
+| `DuplicateName` | No two of a plugin's skills have the same name. `skills::validate` only |
+| `TooManyFiles` | At most 512 files per skill (`MAX_FILES`) |
+| `InvalidPath` | Each path is relative to the skill's directory: parts separated by `/`, each one or more ASCII letters, digits, `.`, `_` and `-`, not starting with `.`. So no absolute paths, `..`, `\` or hidden files. At most 255 bytes (`MAX_PATH_BYTES`) |
+| `PathConflict` | No two paths are the same apart from ASCII case, and no file sits where another path needs a directory (`references` and `references/aws.md`) |
+| `NotText` | Every file is text: no control characters other than tab, line feed and carriage return. JSON strings are always valid UTF-8, so binary files can't be sent at all |
+| `FileTooLarge` | At most 100 KB (100,000 bytes) per file (`MAX_FILE_BYTES`) |
+| `SkillTooLarge` | At most 400 KB per skill, its files together (`MAX_SKILL_BYTES`) |
+| `PluginTooLarge` | At most 1 MB for all of a plugin's skill files together (`MAX_PLUGIN_BYTES`). `metadata()` returns every skill inline, and a host calls it each time it loads the plugin. `skills::validate` only |
+| `MissingSkillMd` | The skill has a file whose path is exactly `SKILL.md` |
+| `InvalidFrontmatter` | `SKILL.md` starts with a `---` line, then `key: value` lines, then another `---` line, that the check below can read |
+| `MissingField` | The frontmatter has `name` and `description` |
+| `EmptyField` | `name`, `description` and, when it's there, `compatibility` aren't empty, null or only whitespace |
+| `NameMismatch` | The frontmatter's `name` is the skill's name, which is also its directory name |
+| `FieldTooLong` | `description` is at most 1024 characters (`MAX_DESCRIPTION_CHARS`), and `compatibility` at most 500 (`MAX_COMPATIBILITY_CHARS`) |
+
+Sizes are bytes of UTF-8, and the limits are constants in the `skills` module. The name and frontmatter rules are the [Agent Skills specification](https://agentskills.io/specification)'s, the file count is the MCP Skills extension's, and the per-file and per-skill sizes are common MCP client limits.
+
+**The frontmatter check isn't a YAML parser.** The SDK depends on `serde` and `serde_json` only, so it reads the frontmatter with a small parser of its own. It reads the top-level `name`, `description` and `compatibility`, written as plain, single-quoted, double-quoted or block (`|`, `>`) scalars, and refuses anchors, aliases, tags, lists and mappings for those three. It skips other keys (`license`, `metadata`, `allowed-tools`, …) without checking them. The host parses the whole frontmatter as YAML and has the final say, so keep it simple: one `key: value` line per key, and quote a value that contains `: ` or starts with a character such as `[`, `{`, `&`, `*` or `!`. A UTF-8 byte-order mark before the first `---` fails the check.
+
+### Serving skills (hosts)
+
+A host that serves plugin skills should:
+
+- read `skills` one entry at a time, so a malformed entry costs only that skill and not the plugin's whole metadata, as deckwatch 0.7.0 reads `events`;
+- check each skill with `PluginSkill::validate` against `PluginMetadata.name`, serve only the valid ones, and report the rest;
+- keep skill names unique across plugins and its own skills. The prefix rule doesn't guarantee it: plugins `aws` and `aws-s3` can both name a skill `aws-s3-backup`, two plugins can have the same `PluginMetadata.name`, and two registered instances of one plugin send the same skills;
+- compute digests from the bytes it serves, and stop serving a plugin's skills when the plugin is disabled, unloaded or replaced.
+
 ---
 
 ## Type reference
@@ -368,9 +494,11 @@ Returned by `metadata()`. Derives `Default`.
 | `resources` | `Vec<PluginResource>` | default | Infrastructure this plugin can provision. Each one renders as a card on the Application page |
 | `mcp_tuning_fields` | `Vec<McpTuningField>` | default | Operator-tunable MCP guidance fields |
 | `min_deckwatch_version` | `Option<String>` | default, omitted when `None` | *0.10.0.* Minimum deckwatch version, e.g. `"0.7.0"`. Checked once at load time; an older host skips the plugin and logs an error. Only integer parts are compared, so don't add a `v` prefix (`"v0.7.0"` reads as 7.0.0) |
+| `skills` | `Vec<PluginSkill>` | default, omitted when empty | *0.10.2.* Agent Skills for a host to serve to AI agents while the plugin is enabled; each name starts with this `name` and `-`. See [Agent Skills](#agent-skills). No deckwatch release reads it yet: v0.7.0 and v0.6.7 ignore it |
 
 - Ordering uses Kahn's algorithm over `provides`, `depends_on` and `optional_depends_on`. Plugins with no edges keep their configured order. If two plugins provide the same capability, the later one in the configured order is the provider. A cycle is logged and its members run in their configured order.
 - Use namespaced capability IDs (`"domain:capability"`). The AWS plugin family uses `"aws:iam-role"`, `"aws:service-account"`, `"aws:rds-connection"` and `"aws:s3-bucket"`.
+- `validate_skills()` (*0.10.2*) checks `skills` against this `name`; see [rules](#rules).
 - **`min_deckwatch_version` compares against deckwatch's own `Cargo.toml` version, which isn't tied to a tag.** deckwatch `main` reported 0.7.0 from `f836fec` on, before v0.7.0 was tagged, so `"0.7.0"` also loads on those builds, and is refused by v0.6.7 and by `main` builds before `f836fec` ([deckwatch#292](https://github.com/alexconrey/deckwatch/issues/292) proposes bumping the version right after each release). Both enforce it, and deckwatch 0.7.0 also reports a refusal as a `plugin.load_failed` event on the plugin's status.
 
 ### `ConfigField`
@@ -444,6 +572,32 @@ A kind of resource the plugin can provision, in `PluginMetadata.resources`. Deri
 | `singleton` | `bool` | default | The host refuses a second one before calling `provision()`. deckwatch allows only one of each resource per application anyway (a unique index), and the UI offers **Provision** only while there's none. So without `singleton`, a second REST or MCP submit calls `provision()` and applies its `kubernetes_resources`, then fails to record them ([deckwatch#336](https://github.com/alexconrey/deckwatch/issues/336)) |
 | `fields` | `Vec<ConfigField>` | default | Provisioning form fields. Values arrive in `ResourceProvisionRequest.fields` |
 | `output_keys` | `Vec<String>` | default | The `state` keys this resource will produce. Documentation only: deckwatch (0.7.0 and v0.6.7) neither checks nor shows it |
+
+### `PluginSkill`
+
+*0.10.2.* An Agent Skill, in `PluginMetadata.skills`. Derives `Default` and `PartialEq`. Every key may be missing (`#[serde(default)]` on the struct), so a partial entry still parses and fails validation, instead of failing the plugin's whole metadata. Serialization always writes both keys.
+
+| Field | Type | JSON | Description |
+|---|---|---|---|
+| `name` | `String` | default | The skill's name, which is also its directory name and its `SKILL.md` frontmatter's `name`, e.g. `"aws-provision-rds"`. Starts with the plugin's name and `-` |
+| `files` | `Vec<SkillFile>` | default | The skill's files, `SKILL.md` included, in any order |
+
+| Constructor or method | Result |
+|---|---|
+| `PluginSkill::new(name)` | A skill with no files |
+| `skill.with_file(path, content)` | The skill with one more file, for chaining |
+| `skill.validate(plugin_name)` | `Ok(())`, or every [rule](#rules) the skill breaks, except the rules about a plugin's skills together |
+
+### `SkillFile`
+
+*0.10.2.* One file of a `PluginSkill`. Derives `Default` and `PartialEq`. Every key may be missing (`#[serde(default)]` on the struct); serialization always writes both.
+
+| Field | Type | JSON | Description |
+|---|---|---|---|
+| `path` | `String` | default | Path from the skill's directory, with `/` between directories, e.g. `"SKILL.md"` or `"references/engines.md"`. A host serves the file at `skill://<skill name>/<path>` |
+| `content` | `String` | default | The file's text |
+
+Constructor: `SkillFile::new(path, content)`.
 
 ### `PluginContext`
 

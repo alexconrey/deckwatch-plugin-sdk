@@ -200,7 +200,18 @@ mod new {
                 default: Some("d".into()),
             }],
             min_deckwatch_version: Some("0.7.0".into()),
+            skills: vec![skill()],
         }
+    }
+
+    /// A skill with every key set and a file besides `SKILL.md`.
+    pub fn skill() -> PluginSkill {
+        PluginSkill::new("p-check")
+            .with_file(
+                "SKILL.md",
+                "---\nname: p-check\ndescription: d\n---\n# Steps\n",
+            )
+            .with_file("references/r.md", "r")
     }
 
     pub fn context() -> PluginContext {
@@ -762,5 +773,135 @@ mod events_and_trace_context {
         assert_eq!(old.namespace, "shop");
         let old: v0_3::PluginContext = serde_json::from_value(expected).unwrap();
         assert_eq!(old.deployment_name, "api");
+    }
+}
+
+/// `PluginMetadata.skills` (0.10.2) across versions. The builders above
+/// already check that the v0.9.0 reader ignores it; these tests pin the JSON.
+mod skills {
+    use super::*;
+    use deckwatch_plugin_sdk as n;
+
+    const SKILL_MD: &str = "---\nname: vault-opt-in\ndescription: Opt in to Vault.\n---\n# Steps\n";
+
+    /// Old JSON has no `skills`: the new type reads none. That covers what
+    /// the v0.9.0 release sends, what 0.10.1 and deckwatch v0.7.0 send (every
+    /// field they know), and the bare minimum.
+    #[test]
+    fn old_json_without_skills_parses() {
+        let from_v0_9: n::PluginMetadata =
+            serde_json::from_value(serde_json::to_value(old09::metadata()).unwrap()).unwrap();
+        let from_v0_10: n::PluginMetadata = serde_json::from_value(json!({
+            "name": "p",
+            "version": "1.0.0",
+            "description": "d",
+            "provides": ["x:a"],
+            "depends_on": [],
+            "optional_depends_on": [],
+            "config_schema": [],
+            "resources": [],
+            "mcp_tuning_fields": [],
+            "min_deckwatch_version": "0.7.0"
+        }))
+        .unwrap();
+        let minimal: n::PluginMetadata = serde_json::from_value(json!({"name": "p"})).unwrap();
+        for m in [from_v0_9, from_v0_10, minimal] {
+            assert!(m.skills.is_empty());
+            assert_eq!(m.validate_skills(), Ok(()));
+        }
+    }
+
+    /// Metadata without skills is what earlier SDKs sent: no `skills` key,
+    /// and it round-trips.
+    #[test]
+    fn metadata_without_skills_round_trips() {
+        let mut m = new::metadata();
+        m.skills.clear();
+        let json = serde_json::to_value(&m).unwrap();
+        assert!(json.get("skills").is_none(), "{json}");
+        let back: n::PluginMetadata = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(back).unwrap(), json);
+        new_to_old(&m, &old09::metadata(), "PluginMetadata without skills");
+    }
+
+    /// The exact JSON of metadata with a skill: the contract a host mirrors.
+    /// It round-trips, and old readers ignore `skills` and read the rest.
+    #[test]
+    fn metadata_with_skills_json() {
+        let m = n::PluginMetadata {
+            name: "vault".into(),
+            skills: vec![n::PluginSkill::new("vault-opt-in")
+                .with_file("SKILL.md", SKILL_MD)
+                .with_file("references/annotations.md", "# Annotations\n")],
+            ..Default::default()
+        };
+        let expected = json!({
+            "name": "vault",
+            "version": "",
+            "description": "",
+            "provides": [],
+            "depends_on": [],
+            "optional_depends_on": [],
+            "config_schema": [],
+            "resources": [],
+            "mcp_tuning_fields": [],
+            "skills": [{
+                "name": "vault-opt-in",
+                "files": [
+                    {"path": "SKILL.md", "content": SKILL_MD},
+                    {"path": "references/annotations.md", "content": "# Annotations\n"}
+                ]
+            }]
+        });
+        assert_eq!(serde_json::to_value(&m).unwrap(), expected);
+        let back: n::PluginMetadata = serde_json::from_value(expected.clone()).unwrap();
+        assert_eq!(back.skills, m.skills);
+        assert_eq!(back.validate_skills(), Ok(()));
+
+        let old: v0_9::PluginMetadata = serde_json::from_value(expected).unwrap();
+        assert_eq!(old.name, "vault");
+        let full = serde_json::to_value(new::metadata()).unwrap();
+        assert!(full["skills"].is_array());
+        let old: v0_9::PluginMetadata = serde_json::from_value(full).unwrap();
+        assert_eq!(
+            serde_json::to_value(old).unwrap(),
+            serde_json::to_value(old09::metadata()).unwrap()
+        );
+    }
+
+    /// A partial skill entry, or keys a newer SDK adds to one, can't make a
+    /// host reject the whole metadata: the rest of it survives, and
+    /// validation rejects the partial skills instead.
+    #[test]
+    fn partial_and_future_skill_entries_parse() {
+        let m: n::PluginMetadata = serde_json::from_value(json!({
+            "name": "vault",
+            "config_schema": [{"key": "K", "label": "L", "field_type": "string"}],
+            "skills": [
+                {"name": "vault-a"},
+                {"files": [{"path": "SKILL.md"}]},
+                {},
+                {
+                    "name": "vault-opt-in",
+                    "files": [{"path": "SKILL.md", "content": SKILL_MD, "encoding": "utf-8"}],
+                    "version": 2
+                }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(m.config_schema.len(), 1);
+        assert_eq!(m.skills.len(), 4);
+        assert_eq!(m.skills[0].name, "vault-a");
+        assert!(m.skills[0].files.is_empty());
+        assert_eq!(m.skills[1].files, [n::SkillFile::new("SKILL.md", "")]);
+        assert_eq!(m.skills[2], n::PluginSkill::default());
+        assert_eq!(m.skills[3].validate("vault"), Ok(()));
+        let errors = m.validate_skills().unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .all(|e| !e.to_string().contains("vault-opt-in")),
+            "{errors:?}"
+        );
     }
 }
