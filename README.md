@@ -1138,11 +1138,11 @@ This assumes your plugin has a `rust-toolchain.toml` with `targets = ["wasm32-un
 
 - The SDK follows semantic versioning within 0.x:
   - a **minor** bump (0.9 → 0.10) may break you: a removed or renamed type, field or constructor, a changed field type, or a higher minimum Rust version;
-  - a **patch** bump only adds things or fixes bugs.
+  - a **patch** bump adds things or fixes bugs. From 0.10.2 an addition can be a struct field, which breaks only a struct literal that names every field (see below).
 - **Wire compatibility.** Every field added to a type that crosses the boundary has a default, so an older host can read a newer plugin's output and vice versa. Unknown JSON keys are ignored on both sides; no type uses `deny_unknown_fields`. `ConfigFieldType` and `EventSeverity` also read values they don't know as `Unknown`, so a new variant doesn't break an older reader. `ProvisioningStatus` has no such catch-all.
 - **Source compatibility.** From 0.10.0:
   - **Enum variants:** `ConfigFieldType`, `ProvisioningStatus` and `EventSeverity` are `#[non_exhaustive]`, so the compiler requires a `_` arm in every `match`, and adding a variant is not a breaking change.
-  - **Struct fields:** every struct derives `Default`. Build structs with `..Default::default()`, never with a literal that names every field, and new fields won't break your build. Adding a public field still counts as breaking in Rust's semver rules (it breaks full literals), so the SDK releases it in a minor version, and CI's `cargo semver-checks` enforces that.
+  - **Struct fields:** every struct derives `Default`. Build structs with `..Default::default()`, never with a literal that names every field, and new fields won't break your build. A new public field breaks only such a full literal, which Rust's semver rules count as breaking. Up to 0.10.0 the SDK released new fields in minor versions; from 0.10.2 it releases them in patch versions, and the CHANGELOG lists each under "Changed (source)".
 
   Upgrading from 0.9 to 0.10 needs a `_` arm in any exhaustive `match` on those enums, and updates to struct literals of changed types.
 - **Pin by tag:** `tag = "vX.Y.Z"`. From 0.10.0 every tag has a [GitHub Release](https://github.com/alexconrey/deckwatch-plugin-sdk/releases) with its notes, and v0.8.1, v0.8.2 and v0.9.0 have releases created afterwards from the changelog. Older tags have none, but [`CHANGELOG.md`](CHANGELOG.md) covers every tag.
