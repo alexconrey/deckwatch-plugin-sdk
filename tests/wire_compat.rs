@@ -263,6 +263,10 @@ mod new {
             sidecars: vec![sidecar()],
             init_containers: vec![sidecar()],
             kubernetes_resources: vec![manifest()],
+            wants_service_accounts: vec![WantsServiceAccount {
+                name: "sa".into(),
+                irsa_role_arn: "arn:aws:iam::123456789012:role/r".into(),
+            }],
             errors: strings(&["e"]),
             warnings: strings(&["w"]),
             status,

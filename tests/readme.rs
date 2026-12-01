@@ -239,6 +239,7 @@ fn actual() -> BTreeMap<String, BTreeSet<String>> {
             retry_after_secs: Some(1),
             init_containers: vec![SidecarSpec::default()],
             events: vec![PluginEvent::default()],
+            wants_service_accounts: vec![WantsServiceAccount::default()],
             ..Default::default()
         }),
     );
