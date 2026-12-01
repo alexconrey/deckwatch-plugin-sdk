@@ -92,11 +92,18 @@ pub fn now() -> u64 {
 /// `kubernetes_resources`, and reports a failure as a
 /// `plugin.k8s_apply_failed` event.
 ///
+/// Never ask for `default`, the ServiceAccount every pod that names none runs
+/// as. deckwatch 0.7.0 would put `irsa_role_arn` on it, which reaches all of
+/// those pods. deckwatch `main` refuses it from `3d75b94` (deckwatch#438),
+/// with or without `irsa_role_arn`, as a `plugin.policy_rejected` error event,
+/// and still handles the plugin's other ServiceAccounts and objects.
+///
 /// deckwatch v0.7.0 has its own copy, `deckwatch::plugins::WantsServiceAccount`;
 /// deckwatch `main` re-exports this type (deckwatch#434).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WantsServiceAccount {
-    /// Name of the Kubernetes ServiceAccount to create or patch.
+    /// Name of the Kubernetes ServiceAccount to create or patch. Never
+    /// `default`: see [`WantsServiceAccount`].
     pub name: String,
     /// IRSA role ARN stamped on the `eks.amazonaws.com/role-arn` annotation.
     /// Leave empty for a plain ServiceAccount with no IAM binding.
@@ -685,6 +692,8 @@ pub struct ResourceProvisionResult {
     /// set [`PluginMetadata::min_deckwatch_version`] to that release if you
     /// rely on it. Old plugins don't send it, and it deserializes to an empty vec;
     /// an empty vec is left out of the JSON.
+    ///
+    /// Never ask for `default`: see [`WantsServiceAccount`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wants_service_accounts: Vec<WantsServiceAccount>,
     /// Errors to report; provisioning still succeeds. deckwatch 0.7.0 turns
@@ -1243,6 +1252,10 @@ pub struct PluginResult {
     ///
     /// Use this for infrastructure CRDs that should be created alongside the
     /// deployment — RDS instances, IAM ServiceAccounts, snapshot schedules, etc.
+    ///
+    /// deckwatch `main` refuses a `v1` ServiceAccount named `default`, in any
+    /// namespace, from `3d75b94` (deckwatch#438), as a `plugin.policy_rejected`
+    /// error event; deckwatch 0.7.0 applies it like any other object.
     #[serde(default)]
     pub kubernetes_resources: Vec<serde_json::Value>,
 
@@ -1269,7 +1282,9 @@ pub struct PluginResult {
 
     /// Structured ServiceAccount request — preferred over emitting a raw SA
     /// in `kubernetes_resources`. deckwatch creates or patches it after the
-    /// Deployment is saved and binds the pod to it; failures are only logged.
+    /// Deployment is saved and binds the pod to it. deckwatch 0.7.0 only logs
+    /// a failure; see [`WantsServiceAccount`] for deckwatch `main`, and for
+    /// why it must never be `default`.
     ///
     /// Set `irsa_role_arn` to the IAM role ARN when using IRSA; leave it
     /// empty for a plain ServiceAccount with no IAM binding.

@@ -640,9 +640,11 @@ Event helpers (*0.10.0*): `info`, `warn`, `error` and `push_event`; see [reporti
 
 Used in `PluginResult.wants_service_account` (from `apply()`: create or patch the account, and bind the Deployment's pods to it) and, from *0.10.2*, in `ResourceProvisionResult.wants_service_accounts` (from `provision()`: create or patch each account, binding no pod; deckwatch reads that one only on `main` so far, from `bffb364`, see [provisioning](#provisioning)). Either way the host, not the plugin, manages the ServiceAccount. Prefer it to a raw `ServiceAccount` in `kubernetes_resources`. Derives `Default` (*0.10.0*).
 
+**Never ask for `default`**, the ServiceAccount every pod that names none runs as. deckwatch 0.7.0 would put `irsa_role_arn` on it, which reaches all of those pods. deckwatch `main` refuses it from `3d75b94` ([deckwatch#438](https://github.com/alexconrey/deckwatch/pull/438), not yet released), with or without `irsa_role_arn`: it sends nothing to the cluster for it, reports a `plugin.policy_rejected` error event, and still handles the plugin's other ServiceAccounts and objects.
+
 | Field | Type | JSON | Description |
 |---|---|---|---|
-| `name` | `String` | required | ServiceAccount name |
+| `name` | `String` | required | ServiceAccount name. Never `default` (see above) |
 | `irsa_role_arn` | `String` | default | IAM role ARN for the `eks.amazonaws.com/role-arn` annotation. Empty means no IAM binding |
 
 ### `EnvVarSpec`
@@ -933,7 +935,7 @@ If `apply()` traps or returns invalid JSON, the host logs an error and skips tha
   - When several plugins set one, the first in run order wins.
   - deckwatch 0.7.0 reports a `plugin.policy_rejected` warning when it keeps a different, non-default account. So the second of two plugins asking for different accounts shows as degraded, and so does a plugin on a Deployment where the operator chose the account.
   - An empty name is not filtered out, so don't return `Some("")`.
-- **`wants_service_account`:** after the Deployment is saved, the host creates or patches the ServiceAccount, adding the IRSA annotation when `irsa_role_arn` is set. In deckwatch 0.7.0 it does so after applying the plugins' `kubernetes_resources`, and failures are only logged. deckwatch `main`, from `bffb364` ([deckwatch#431](https://github.com/alexconrey/deckwatch/pull/431), not yet released), creates it before those objects, and reports a failure as a `plugin.k8s_apply_failed` event on the plugin's status for the Deployment's application (for a Deployment without one, it's only logged).
+- **`wants_service_account`:** after the Deployment is saved, the host creates or patches the ServiceAccount, adding the IRSA annotation when `irsa_role_arn` is set. In deckwatch 0.7.0 it does so after applying the plugins' `kubernetes_resources`, and failures are only logged. deckwatch `main`, from `bffb364` ([deckwatch#431](https://github.com/alexconrey/deckwatch/pull/431), not yet released), creates it before those objects, and reports a failure as a `plugin.k8s_apply_failed` event on the plugin's status for the Deployment's application (for a Deployment without one, it's only logged). From `3d75b94` ([deckwatch#438](https://github.com/alexconrey/deckwatch/pull/438)) it refuses a request for `default` and reports a `plugin.policy_rejected` error event the same way; deckwatch 0.7.0 puts a non-empty `irsa_role_arn` on it.
 - **Tracking annotations** on the Deployment's `metadata.annotations`, where `<plugin>` is the registered name:
   - `deckwatch.plugin-env/<plugin>`: comma-separated names of the env vars injected in this call. Written only if at least one was injected.
   - `deckwatch.plugin-sidecar/<plugin>`: same, for sidecars.
@@ -945,6 +947,7 @@ If `apply()` traps or returns invalid JSON, the host logs an error and skips tha
 - Server-side applied with field manager `deckwatch-plugin` and `force`.
 - The kind must be known to the cluster's API discovery; an uninstalled CRD fails.
 - Without `metadata.namespace` the object is applied cluster-wide, which fails for namespaced kinds. The host does not fill in the namespace.
+- **A `v1` ServiceAccount named `default`:** deckwatch 0.7.0 applies it like any other object. deckwatch `main` refuses it in any namespace from `3d75b94` ([deckwatch#438](https://github.com/alexconrey/deckwatch/pull/438), not yet released), and reports it as a `plugin.policy_rejected` error event wherever a failed object's event goes (below).
 - **When they're applied:**
   - on create and update, in the background after the Deployment is saved, before `wants_service_account`;
   - from `provision()` on submit and refresh, before the resource record is written;
@@ -958,7 +961,7 @@ If `apply()` traps or returns invalid JSON, the host logs an error and skips tha
 1. **Submit.** An operator submits a resource's form (REST or MCP `provision_resource`). The host:
    - checks that the plugin is loaded and declares `resource_id`, and, for a `singleton` resource, that the application doesn't have one yet. Every resource is limited to one per application by a unique index, `singleton` or not, but without `singleton` the duplicate only fails after `provision()` ran and its objects were applied ([deckwatch#336](https://github.com/alexconrey/deckwatch/issues/336));
    - calls `provision()`, applies `kubernetes_resources`, then stores `state`, `deployment_annotations` and `sidecars`;
-   - **`wants_service_accounts`:** deckwatch 0.7.0 ignores them. deckwatch `main`, from `bffb364` ([deckwatch#431](https://github.com/alexconrey/deckwatch/pull/431), not yet released), creates each one in the application's namespace before it applies `kubernetes_resources`, on submit, refresh and re-poll. A new ServiceAccount gets the label `app.kubernetes.io/managed-by: deckwatch` and, when `irsa_role_arn` isn't empty, the annotation `eks.amazonaws.com/role-arn`. An existing one isn't relabelled: it only gets that annotation, when `irsa_role_arn` isn't empty, whoever created it. A ServiceAccount deckwatch can't create or patch becomes a `plugin.k8s_apply_failed` error event, in the submit or refresh response and on the plugin's status, and the request still succeeds.
+   - **`wants_service_accounts`:** deckwatch 0.7.0 ignores them. deckwatch `main`, from `bffb364` ([deckwatch#431](https://github.com/alexconrey/deckwatch/pull/431), not yet released), creates each one in the application's namespace before it applies `kubernetes_resources`, on submit, refresh and re-poll. A new ServiceAccount gets the label `app.kubernetes.io/managed-by: deckwatch` and, when `irsa_role_arn` isn't empty, the annotation `eks.amazonaws.com/role-arn`. An existing one isn't relabelled: it only gets that annotation, when `irsa_role_arn` isn't empty, whoever created it ([deckwatch#308](https://github.com/alexconrey/deckwatch/issues/308) tracks restricting that). The exception is `default`: from `3d75b94` ([deckwatch#438](https://github.com/alexconrey/deckwatch/pull/438)) deckwatch refuses it as a `plugin.policy_rejected` error event, reported like a failure. A ServiceAccount deckwatch can't create or patch becomes a `plugin.k8s_apply_failed` error event, in the submit or refresh response and on the plugin's status, and the request still succeeds.
 
    If `provision()` itself fails, the request fails: HTTP 502 `plugin_failed` with `plugin_events` in deckwatch 0.7.0, and HTTP 400 in v0.6.7. `errors` don't fail it. On success, deckwatch 0.7.0 returns 201 with `plugin_events`.
 2. **Refresh** (REST or MCP `refresh_resource`) calls `provision()` again with the stored `fields`, and replaces the stored values.
