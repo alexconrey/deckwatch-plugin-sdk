@@ -65,11 +65,21 @@ pub fn now() -> u64 {
     unsafe { now() as u64 }
 }
 
-/// Structured ServiceAccount request returned from a plugin's `apply()` export.
+/// Structured ServiceAccount request: a ServiceAccount for deckwatch to create
+/// or patch, so ServiceAccounts stay managed by deckwatch rather than by each
+/// plugin.
 ///
-/// Preferred over including a raw `ServiceAccount` manifest in
-/// `kubernetes_resources`: deckwatch creates or patches the account after the
-/// Deployment is saved and binds the pod to it. Failures are only logged.
+/// Used in two places, and preferred over a raw `ServiceAccount` manifest in
+/// `kubernetes_resources` in both:
+/// - [`PluginResult::wants_service_account`], from `apply()`: deckwatch
+///   creates or patches the account after the Deployment is saved and binds
+///   the Deployment's pods to it.
+/// - [`ResourceProvisionResult::wants_service_accounts`], from `provision()`:
+///   meant for the host to create or patch each account, binding no pod to it.
+///   No deckwatch release reads it yet.
+///
+/// deckwatch 0.7.0 reads only the `apply()` one, and only logs a failure to
+/// create it.
 ///
 /// Mirrors `deckwatch::plugins::WantsServiceAccount` — kept in sync manually.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -459,6 +469,26 @@ pub struct ResourceProvisionResult {
     /// [`PluginResult::kubernetes_resources`].
     #[serde(default)]
     pub kubernetes_resources: Vec<serde_json::Value>,
+    /// ServiceAccounts for deckwatch to create or patch: one per pod identity
+    /// the resource needs, such as the application's IRSA account and the
+    /// account a one-shot Job in [`kubernetes_resources`](Self::kubernetes_resources)
+    /// runs as. Each pod still runs as exactly one ServiceAccount.
+    ///
+    /// Preferred over raw `ServiceAccount` objects in `kubernetes_resources`,
+    /// so ServiceAccounts are managed by deckwatch rather than by plugins. A
+    /// host that reads it creates or patches these before it applies
+    /// `kubernetes_resources`, so those objects can reference them. Unlike
+    /// [`PluginResult::wants_service_account`], it binds no pod: the
+    /// application's pods get their account from `apply()`, and other pods
+    /// (a Job's) name theirs in their own spec.
+    ///
+    /// *0.10.2.* No deckwatch release reads it yet: 0.7.0 and older ignore it
+    /// and create nothing. Once one does, set
+    /// [`PluginMetadata::min_deckwatch_version`] to that release if you rely
+    /// on it. Old plugins don't send it, and it deserializes to an empty vec;
+    /// an empty vec is left out of the JSON.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wants_service_accounts: Vec<WantsServiceAccount>,
     /// Errors to report; provisioning still succeeds. deckwatch 0.7.0 turns
     /// each entry that isn't a copy made by the event helpers into an error
     /// event, which marks the resource failing (a Kubernetes Event, and a
@@ -1648,6 +1678,40 @@ mod tests {
             m.min_deckwatch_version.is_none(),
             "min_deckwatch_version should default to None when absent"
         );
+    }
+
+    #[test]
+    fn provision_result_wants_service_accounts_round_trips_and_defaults() {
+        // Old plugins and old hosts: no key, empty vec, and nothing sent.
+        let old: ResourceProvisionResult = serde_json::from_str("{}").unwrap();
+        assert!(old.wants_service_accounts.is_empty());
+        let json = serde_json::to_string(&ResourceProvisionResult::default()).unwrap();
+        assert!(!json.contains("wants_service_accounts"), "{json}");
+
+        let r = ResourceProvisionResult {
+            wants_service_accounts: vec![
+                WantsServiceAccount {
+                    name: "orders-aws-sa".into(),
+                    irsa_role_arn: "arn:aws:iam::123456789012:role/orders".into(),
+                },
+                WantsServiceAccount {
+                    name: "orders-db-bootstrap".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let v: serde_json::Value = serde_json::to_value(&r).unwrap();
+        assert_eq!(
+            v["wants_service_accounts"],
+            serde_json::json!([
+                {"name": "orders-aws-sa", "irsa_role_arn": "arn:aws:iam::123456789012:role/orders"},
+                {"name": "orders-db-bootstrap", "irsa_role_arn": ""},
+            ])
+        );
+        let back: ResourceProvisionResult = serde_json::from_value(v).unwrap();
+        assert_eq!(back.wants_service_accounts.len(), 2);
+        assert_eq!(back.wants_service_accounts[1].name, "orders-db-bootstrap");
     }
 
     #[test]
