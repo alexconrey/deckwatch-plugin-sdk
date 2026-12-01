@@ -4,7 +4,7 @@ Shared Rust types for [deckwatch](https://github.com/alexconrey/deckwatch) plugi
 
 | | |
 |---|---|
-| SDK version | 0.10.0 ([release notes](https://github.com/alexconrey/deckwatch-plugin-sdk/releases/tag/v0.10.0)). Items added in 0.10.0 and later are marked with their version, such as *0.10.0* |
+| SDK version | 0.10.1 ([release notes](https://github.com/alexconrey/deckwatch-plugin-sdk/releases/tag/v0.10.1)). Items added in 0.10.0 and later are marked with their version, such as *0.10.0* |
 | Rust | 1.82 or newer (`rust-version`) |
 | Target | `wasm32-unknown-unknown` |
 | Dependencies | `serde`, `serde_json` |
@@ -126,7 +126,7 @@ crate-type = ["cdylib"]   # produces a WASM module with exported functions
 
 [dependencies]
 extism-pdk = "1"
-deckwatch-plugin-sdk = { git = "https://github.com/alexconrey/deckwatch-plugin-sdk", tag = "v0.10.0" }
+deckwatch-plugin-sdk = { git = "https://github.com/alexconrey/deckwatch-plugin-sdk", tag = "v0.10.1" }
 serde_json = "1"
 ```
 

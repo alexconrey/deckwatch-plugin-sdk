@@ -4,7 +4,9 @@ All notable changes to this crate. The format follows [Keep a Changelog](https:/
 
 "Wire" means the JSON exchanged with deckwatch; "source" means Rust code that uses these types. Plugins pin the SDK by tag (`tag = "vX.Y.Z"`), so each section below corresponds to a git tag.
 
-## [0.10.1] - Unreleased
+## [0.10.1] - 2026-12-01
+
+0.10.1 makes the types read plugin output as leniently as deckwatch does, adds deckwatch 0.7.0's `plugin.fields_released` code, and documents deckwatch v0.7.0's host behaviour. It is wire- and source-compatible with 0.10.0: plugins don't need to change anything.
 
 ### Fixed (wire)
 
@@ -178,7 +180,7 @@ The `v0.5.1` tag's `Cargo.toml` still says 0.5.0.
 
 The initial `PluginContext`, `PluginResult`, `EnvVarSpec` and `SidecarSpec`. There is no `v0.1.0` tag; it is part of `v0.2.0`'s history.
 
-[0.10.1]: https://github.com/alexconrey/deckwatch-plugin-sdk/compare/v0.10.0...main
+[0.10.1]: https://github.com/alexconrey/deckwatch-plugin-sdk/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/alexconrey/deckwatch-plugin-sdk/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/alexconrey/deckwatch-plugin-sdk/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/alexconrey/deckwatch-plugin-sdk/compare/v0.8.1...v0.8.2
