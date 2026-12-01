@@ -84,10 +84,13 @@ pub fn now() -> u64 {
 ///   the Deployment's pods to it.
 /// - [`ResourceProvisionResult::wants_service_accounts`], from `provision()`:
 ///   meant for the host to create or patch each account, binding no pod to it.
-///   No deckwatch release reads it yet.
+///   No deckwatch release reads it yet; deckwatch `main` does from `bffb364`
+///   (deckwatch#431).
 ///
 /// deckwatch 0.7.0 reads only the `apply()` one, and only logs a failure to
-/// create it.
+/// create it. deckwatch `main` creates both kinds before the plugin's
+/// `kubernetes_resources`, and reports a failure as a
+/// `plugin.k8s_apply_failed` event.
 ///
 /// Mirrors `deckwatch::plugins::WantsServiceAccount` — kept in sync manually.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -672,9 +675,10 @@ pub struct ResourceProvisionResult {
     /// (a Job's) name theirs in their own spec.
     ///
     /// *0.10.2.* No deckwatch release reads it yet: 0.7.0 and older ignore it
-    /// and create nothing. Once one does, set
-    /// [`PluginMetadata::min_deckwatch_version`] to that release if you rely
-    /// on it. Old plugins don't send it, and it deserializes to an empty vec;
+    /// and create nothing. deckwatch `main` creates them from `bffb364`
+    /// (deckwatch#431), on submit, refresh and re-poll. Once a release does,
+    /// set [`PluginMetadata::min_deckwatch_version`] to that release if you
+    /// rely on it. Old plugins don't send it, and it deserializes to an empty vec;
     /// an empty vec is left out of the JSON.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wants_service_accounts: Vec<WantsServiceAccount>,
