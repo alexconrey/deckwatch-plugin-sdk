@@ -9,8 +9,9 @@ All notable changes to this crate. The format follows [Keep a Changelog](https:/
 ### Documentation
 
 - What deckwatch `main` does with `ResourceProvisionResult.wants_service_accounts` since [deckwatch#431](https://github.com/alexconrey/deckwatch/pull/431) (`bffb364`, not yet released): it creates each ServiceAccount before applying `kubernetes_resources`, on submit, refresh and re-poll, and reports failures as `plugin.k8s_apply_failed` events. It also creates `apply()`'s `wants_service_account` before the plugins' objects, and reports its failures. README (the type reference, provisioning, `wants_service_account`), rustdoc and CLAUDE.md.
-- README, "Testing": pin deckwatch-plugin-harness v0.1.1.
-- Rustdoc: the comments that said a type or field "Mirrors `deckwatch::plugins::…`" now say deckwatch v0.7.0 has its own copy, and deckwatch `main` re-exports the SDK's type (deckwatch#434). It reads plugin output with this SDK's v0.10.2 types, so a plugin's tests see its `skills`; v0.1.0 drops them.
+- README, "Testing": pin deckwatch-plugin-harness v0.1.1. It reads plugin output with this SDK's v0.10.2 types, so a plugin's tests see its `skills`; v0.1.0 drops them.
+- Rustdoc: the comments that said a type or field "Mirrors `deckwatch::plugins::…`" now say deckwatch v0.7.0 has its own copy, and deckwatch `main` re-exports the SDK's type (deckwatch#434).
+- Never ask for the `default` ServiceAccount. deckwatch 0.7.0 would put a `WantsServiceAccount`'s `irsa_role_arn` on it, which reaches every pod that names no ServiceAccount. deckwatch `main` refuses it since [deckwatch#438](https://github.com/alexconrey/deckwatch/pull/438) (`3d75b94`, not yet released): a request for it, from `apply()` or `provision()`, and a raw `v1` ServiceAccount named `default` in `kubernetes_resources`, in any namespace, each become a `plugin.policy_rejected` error event. README (the type reference, `wants_service_account`, `kubernetes_resources`, provisioning) and rustdoc.
 
 ## [0.10.2] - 2026-12-01
 
