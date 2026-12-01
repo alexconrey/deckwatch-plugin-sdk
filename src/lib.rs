@@ -92,7 +92,8 @@ pub fn now() -> u64 {
 /// `kubernetes_resources`, and reports a failure as a
 /// `plugin.k8s_apply_failed` event.
 ///
-/// Mirrors `deckwatch::plugins::WantsServiceAccount` — kept in sync manually.
+/// deckwatch v0.7.0 has its own copy, `deckwatch::plugins::WantsServiceAccount`;
+/// deckwatch `main` re-exports this type (deckwatch#434).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WantsServiceAccount {
     /// Name of the Kubernetes ServiceAccount to create or patch.
@@ -346,7 +347,9 @@ pub struct PluginMetadata {
     /// `"v0.7.0"` parses as 7.0.0. Pre-release suffixes such as `-beta` are
     /// dropped with the part they're attached to. `None` means no constraint.
     ///
-    /// Mirrors `deckwatch::plugins::PluginMetadata::min_deckwatch_version`.
+    /// deckwatch v0.7.0 has its own copy of this field
+    /// (`deckwatch::plugins::PluginMetadata::min_deckwatch_version`); deckwatch
+    /// `main` uses this type (deckwatch#434).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_deckwatch_version: Option<String>,
     /// Agent Skills this plugin contributes, for a host to serve to AI agents
@@ -653,7 +656,9 @@ pub struct ResourceProvisionResult {
     /// provisioned resources, so it has no effect (deckwatch#249). Old plugins
     /// that do not emit this field deserialize to an empty vec.
     ///
-    /// Mirrors `deckwatch::plugins::ResourceProvisionResult::init_containers`.
+    /// deckwatch v0.7.0 has its own copy of this field
+    /// (`deckwatch::plugins::ResourceProvisionResult::init_containers`);
+    /// deckwatch `main` uses this type (deckwatch#434).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub init_containers: Vec<SidecarSpec>,
     /// Kubernetes objects to server-side apply (e.g. a ServiceAccount with an
@@ -1316,7 +1321,9 @@ pub struct PluginResult {
     /// the pod, their `primary_volume_mounts` are ignored, and no tracking
     /// annotation is written. Old plugins deserialize to an empty vec.
     ///
-    /// Mirrors `deckwatch::plugins::PluginResult::init_containers`.
+    /// deckwatch v0.7.0 has its own copy of this field
+    /// (`deckwatch::plugins::PluginResult::init_containers`); deckwatch `main`
+    /// uses this type (deckwatch#434).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub init_containers: Vec<SidecarSpec>,
 
@@ -1523,7 +1530,8 @@ pub struct ConfigMapKeyRef {
 /// any whose `name` already exists, so that both the sidecar and the primary
 /// container can mount the same volume.
 ///
-/// Mirrors `deckwatch::plugins::VolumeSpec`.
+/// deckwatch v0.7.0 has its own copy, `deckwatch::plugins::VolumeSpec`;
+/// deckwatch `main` re-exports this type (deckwatch#434).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VolumeSpec {
     /// Volume name — must be unique within the pod.
@@ -1546,7 +1554,8 @@ pub struct VolumeSpec {
 /// Used in [`SidecarSpec::volume_mounts`] for the sidecar itself, and in
 /// [`SidecarSpec::primary_volume_mounts`] for the pod's primary container.
 ///
-/// Mirrors `deckwatch::plugins::VolumeMountSpec`.
+/// deckwatch v0.7.0 has its own copy, `deckwatch::plugins::VolumeMountSpec`;
+/// deckwatch `main` re-exports this type (deckwatch#434).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VolumeMountSpec {
     /// Name of the volume to mount (must match a `VolumeSpec::name` in the pod).
