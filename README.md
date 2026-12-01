@@ -932,6 +932,17 @@ cargo test --target "$(rustc -vV | sed -n 's/host: //p')"
 
 The Quick start plugin and this test were built and run against this SDK with `extism-pdk` 1.4.1 and Rust 1.99.
 
+### Running the built plugin the way deckwatch does
+
+Unit tests of plain functions don't run the `.wasm`, so they can't catch what only happens in the sandbox: a panic or a refused HTTP request trapping the call, output deckwatch can't read, a config value or inherited variable that never arrives, a `min_deckwatch_version` that gets the plugin refused, or how deckwatch reports your events. [deckwatch-plugin-harness](https://github.com/alexconrey/deckwatch-plugin-harness) is deckwatch v0.7.0's plugin runtime as a library. Add it as a dev-dependency, build your plugin with its `build_plugin` (the release wasm32 build), and call the exports with the config, environment, clock and `allowed_hosts` deckwatch would give them:
+
+```toml
+[dev-dependencies]
+deckwatch-plugin-harness = { git = "https://github.com/alexconrey/deckwatch-plugin-harness", tag = "v0.1.0" }
+```
+
+Its README covers the API and exactly what deckwatch does with each call. Like the unit tests, these run on the host target.
+
 ## Releasing your plugin
 
 Publish the `.wasm` as a GitHub Release asset and point deckwatch at the tag with `"use_release": true`. Also publish the SHA-256 and set it as `sha256` in the plugin's settings.

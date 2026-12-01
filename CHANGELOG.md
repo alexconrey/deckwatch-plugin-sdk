@@ -31,6 +31,7 @@ All notable changes to this crate. The format follows [Keep a Changelog](https:/
   - extism's HTTP handling is the same in v0.6.7 (extism 1.30), and redirects bypass `allowed_hosts` (deckwatch#318).
 - New README sections: "Security notes for plugin authors", and plugin upgrades under "Releasing your plugin". Known host issues gain deckwatch#318, #326 and #336.
 - `ConfigFieldType::KeyValue`: deckwatch 0.7.0 shows a text input of the JSON, not one row per pair (deckwatch#267). On v0.6.7 and older, the metadata parse failure is logged only at `DEBUG`, `min_deckwatch_version` isn't checked, and the plugin still runs with its stored `config` values.
+- README, "Testing": running the built plugin through deckwatch-plugin-harness, deckwatch's plugin runtime as a library.
 - README, "The sandbox": a request that extism can't make traps the whole export call, and the plugin can't catch it. That covers a host not in `allowed_hosts`, a bad URL, DNS or connection failures, and a response body over 50 MiB. extism has no HTTP timeout of its own, and deckwatch sets no call time limit, so a server that never answers blocks the call. Also what deckwatch does with each export when that happens. Found while building deckwatch-plugin-example's webhook.
 
 ## [0.10.0] - 2026-11-24
