@@ -35,7 +35,7 @@ This crate holds the shared Rust types and helpers that every deckwatch plugin c
 
 deckwatch copies these types by hand in `src/plugins.rs`. Line refs are at deckwatch v0.7.0 (tag on `5c6fdef`, 2026-11-25). Field names are the wire contract; Rust type names may differ.
 
-**As of v0.7.0, every SDK type matches deckwatch's copy field for field, `#[serde]` attributes included** (since 0.10.1; see rule 15). In 2026-11, deckwatch was first ahead of the SDK (rule 2), then behind it after v0.10.0, until its plugin-events work caught up. Re-check after any change on either side: diff the `pub` fields of both files per type, with their `#[serde]` attributes. PLAN Phase 3 and alexconrey/deckwatch#288 (depend on the crate) would make this check unnecessary.
+**As of v0.7.0, every SDK type matches deckwatch's copy field for field, `#[serde]` attributes included** (since 0.10.1; see rule 15), **except fields the SDK added for host support still to come:** `ResourceProvisionResult.wants_service_accounts` (0.10.2), which deckwatch 0.7.0 ignores. In 2026-11, deckwatch was first ahead of the SDK (rule 2), then behind it after v0.10.0, until its plugin-events work caught up. Re-check after any change on either side: diff the `pub` fields of both files per type, with their `#[serde]` attributes. PLAN Phase 3 and alexconrey/deckwatch#288 (depend on the crate) would make this check unnecessary.
 
 | SDK item | Purpose | deckwatch |
 |---|---|---|
@@ -46,12 +46,12 @@ deckwatch copies these types by hand in `src/plugins.rs`. Line refs are at deckw
 | `McpTuningField` | A per-plugin tuning input shown in deckwatch's MCP settings (key, label, placeholder, default) | `:404` |
 | `PluginContext` | Input to `apply()` (also on deckwatch's `validate_plugin` dry run): namespace, deployment name, annotations, labels, earlier plugins' `plugin_outputs`, `provisioned_resources`, `trace_context` with `trace_headers()` | `:43`. deckwatch 0.7.0 fills `trace_context` while it exports OTLP traces |
 | `PluginResult` | Output of `apply()`: env vars, sidecars, init containers, raw Kubernetes resources, outputs for dependent plugins, service account, deployment annotations/labels, errors, warnings, `events` with the event helpers | `:91` |
-| `WantsServiceAccount` | Structured ServiceAccount request inside `PluginResult` | `:82` |
+| `WantsServiceAccount` | Structured ServiceAccount request inside `PluginResult` (`apply()`; binds the pods) and, from 0.10.2, `ResourceProvisionResult.wants_service_accounts` (`provision()`; binds no pod) | `:82` |
 | `EnvVarSpec`, `EnvVarSource`, `SecretKeyRef`, `ConfigMapKeyRef` | Container env vars, with `value` / `secret_key_ref` / `config_map_key_ref` constructors | `:208`; deckwatch names the others `EnvVarSourceSpec` `:217`, `SecretKeyRefSpec` `:225`, `ConfigMapKeyRefSpec` `:231` |
 | `SidecarSpec` | Sidecar or init container to inject; volumes, mounts, split requests/limits | `:261` |
 | `VolumeSpec`, `VolumeMountSpec` | Pod volumes and container mounts for sidecars | `:239`, `:251` |
 | `PluginResource` | A resource type a plugin can provision (fields, `singleton`, `output_keys`) | `:459` |
-| `ResourceProvisionRequest` / `ResourceProvisionResult` | `provision()` input and output, with `trace_context` / `events` | `:477` / `:490` |
+| `ResourceProvisionRequest` / `ResourceProvisionResult` | `provision()` input and output, with `trace_context` / `events`, and from 0.10.2 `wants_service_accounts` | `:477` / `:490`; deckwatch 0.7.0 has no `wants_service_accounts` |
 | `ResourceDeprovisionRequest` / `ResourceDeprovisionResult` | `deprovision()` input and output, with `trace_context` / `delete_kubernetes_resources` / `events` | `:528` / `:561` |
 | `KubernetesObjectRef` | An object in the application's namespace (API version, kind, name), for `deprovision()` to ask deckwatch to delete or for a `PluginEvent` to point at; constructors `new`, `service_account`, `job` | `:589` |
 | `PluginEvent`, `EventSeverity` | Structured events in the three results' `events`. `info`/`warn`/`error`/`push_event` on each result also copy an event into `errors`, `warnings` or (deprovision) `message`, as `PluginEvent::legacy_text()` (rule 14). `EventSeverity::Unknown` is the catch-all (rule 13) | `:175`, `:156` |

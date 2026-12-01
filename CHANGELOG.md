@@ -6,6 +6,14 @@ All notable changes to this crate. The format follows [Keep a Changelog](https:/
 
 ## [0.10.2] - Unreleased
 
+### Added (wire)
+
+- **`ResourceProvisionResult.wants_service_accounts`**: ServiceAccounts for the host to create or patch, one per pod identity a resource needs (for example the application's IRSA account and a bootstrap Job's). It replaces raw `ServiceAccount` objects in `kubernetes_resources`, so ServiceAccounts are managed by the host rather than by plugins. A host that reads it creates them before it applies `kubernetes_resources`, and binds no pod to them: the application's pods still get theirs from `apply()`'s `wants_service_account`. No deckwatch release reads it yet: 0.7.0 ignores the field and creates nothing. Empty is left out of the JSON.
+
+### Changed (source)
+
+- `ResourceProvisionResult` gains `wants_service_accounts`, so a struct literal of it that names every field needs the new field, or `..Default::default()`.
+
 ### Versioning
 
 - From this release, a new public struct field is a patch-level change, by the maintainer's decision. Plugins build the SDK's structs with `..Default::default()` and pin the SDK by tag, so only a struct literal that names every field needs updating when it moves to the new tag. Such fields are listed under "Changed (source)". `Cargo.toml` configures `cargo semver-checks` to match.

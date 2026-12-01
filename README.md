@@ -484,7 +484,7 @@ Event helpers (*0.10.0*): `info`, `warn`, `error` and `push_event`; see [reporti
 
 ### `WantsServiceAccount`
 
-Used in `PluginResult.wants_service_account`. Derives `Default` (*0.10.0*).
+Used in `PluginResult.wants_service_account` (from `apply()`: create or patch the account, and bind the Deployment's pods to it) and, from *0.10.2*, in `ResourceProvisionResult.wants_service_accounts` (from `provision()`: create or patch each account, binding no pod; no deckwatch release reads that one yet). Either way the host, not the plugin, manages the ServiceAccount. Prefer it to a raw `ServiceAccount` in `kubernetes_resources`. Derives `Default` (*0.10.0*).
 
 | Field | Type | JSON | Description |
 |---|---|---|---|
@@ -605,6 +605,7 @@ Output of `provision()`. Derives `Default`.
 | `sidecars` | `Vec<SidecarSpec>` | default | Stored with the resource and applied to the application's Deployments and CronJobs |
 | `init_containers` | `Vec<SidecarSpec>` | default, omitted when empty | *0.10.0.* Meant to be stored and applied like `sidecars`, but deckwatch never stores it, so it has no effect ([deckwatch#249](https://github.com/alexconrey/deckwatch/issues/249)) |
 | `kubernetes_resources` | `Vec<serde_json::Value>` | default | Kubernetes objects to server-side apply, with the same rules as `PluginResult.kubernetes_resources` |
+| `wants_service_accounts` | `Vec<WantsServiceAccount>` | default, omitted when empty | *0.10.2.* ServiceAccounts for the host to create or patch, one per pod identity the resource needs (e.g. the app's IRSA account and a bootstrap Job's). Meant to be created before `kubernetes_resources` are applied, so those can reference them, and to bind no pod. No deckwatch release reads it yet: 0.7.0 ignores it and creates nothing. Once one does, set `min_deckwatch_version` to that release if you rely on it |
 | `errors` | `Vec<String>` | default | Provisioning still succeeds. deckwatch 0.7.0 turns each entry that isn't a helper's copy into an error event, which marks the resource **failing** (a `PluginProvisionFailed` Kubernetes Event, and a notification on the transition). v0.6.7 logs it at `ERROR` |
 | `warnings` | `Vec<String>` | default, omitted when empty | Like `errors`, but a warning event, which marks the resource **degraded** (`PluginProvisionWarning`). v0.6.7 logs it at `WARN` |
 | `status` | `ProvisioningStatus` | default (`Pending`) | See [provisioning](#provisioning) for exactly what the host does with it |
@@ -802,7 +803,7 @@ If `apply()` traps or returns invalid JSON, the host logs an error and skips tha
 
 1. **Submit.** An operator submits a resource's form (REST or MCP `provision_resource`). The host:
    - checks that the plugin is loaded and declares `resource_id`, and, for a `singleton` resource, that the application doesn't have one yet. Every resource is limited to one per application by a unique index, `singleton` or not, but without `singleton` the duplicate only fails after `provision()` ran and its objects were applied ([deckwatch#336](https://github.com/alexconrey/deckwatch/issues/336));
-   - calls `provision()`, applies `kubernetes_resources`, then stores `state`, `deployment_annotations` and `sidecars`.
+   - calls `provision()`, applies `kubernetes_resources`, then stores `state`, `deployment_annotations` and `sidecars`. deckwatch 0.7.0 ignores `wants_service_accounts`.
 
    If `provision()` itself fails, the request fails: HTTP 502 `plugin_failed` with `plugin_events` in deckwatch 0.7.0, and HTTP 400 in v0.6.7. `errors` don't fail it. On success, deckwatch 0.7.0 returns 201 with `plugin_events`.
 2. **Refresh** (REST or MCP `refresh_resource`) calls `provision()` again with the stored `fields`, and replaces the stored values.
