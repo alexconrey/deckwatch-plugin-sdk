@@ -10,9 +10,20 @@ All notable changes to this crate. The format follows [Keep a Changelog](https:/
 
 - From this release, a new public struct field is a patch-level change, by the maintainer's decision. Plugins build the SDK's structs with `..Default::default()` and pin the SDK by tag, so only a struct literal that names every field needs updating when it moves to the new tag. Such fields are listed under "Changed (source)". `Cargo.toml` configures `cargo semver-checks` to match.
 
+### Changed (source)
+
+- Struct literals that name every `PluginMetadata` field need `skills` or `..Default::default()`.
+
+### Added
+
+- **Agent Skills from plugins** (#36): `PluginMetadata.skills`, the `PluginSkill`s a plugin contributes, each a `name` and its `SkillFile`s (a `path` and its text `content`), for a host to serve to AI agents over MCP while the plugin is enabled. Omitted from the JSON when empty; older readers ignore it, and a partial entry still parses. No deckwatch release reads it yet (deckwatch#430).
+- `include_skill!`: builds a `PluginSkill` from a skill directory in the plugin crate, embedding `SKILL.md` and the files you list with `include_str!`. Also `PluginSkill::new`, `PluginSkill::with_file` and `SkillFile::new`.
+- The `skills` module, with the rules for skills: `PluginSkill::validate`, `skills::validate` (a plugin's whole list) and `PluginMetadata::validate_skills` return every rule broken as a `skills::SkillError`. Also `skills::is_valid_name` and the limits, among them 512 files, 100 KB per file, 400 KB per skill and 1 MB for all of a plugin's skills. The frontmatter check is a small parser of its own, not a YAML parser; the host that serves the skill has the final say.
+
 ### Documentation
 
 - README, "Testing": running the built plugin through deckwatch-plugin-harness, deckwatch's plugin runtime as a library.
+- README, "Agent Skills": writing a skill, with an example; `include_skill!`; the rules; and what a host that serves skills should do. The type reference gains `PluginSkill`, `SkillFile` and `PluginMetadata.skills`.
 
 ## [0.10.1] - 2026-12-01
 

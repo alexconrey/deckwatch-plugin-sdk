@@ -23,10 +23,12 @@ This crate holds the shared Rust types and helpers that every deckwatch plugin c
 
 ## What's here
 
-- **`src/lib.rs`** (~2,150 lines, about a third of it tests) holds the wire types and their helpers, one host function, and unit tests (`mod tests`, ~45 tests). Keep every public `struct` and `enum` here: `tests/readme.rs` only scans this file.
+- **`src/lib.rs`** (~2,400 lines, about a third of it tests) holds the wire types and their helpers, one host function, the `include_skill!` macro, and unit tests (`mod tests`, ~50 tests). Keep every public `struct` and `enum` here: `tests/readme.rs` only scans this file. The one exception is `skills::SkillError`, which isn't serialized; a unit test in `src/skills.rs` keeps the README's rules table, and the module docs' table, in sync with its variants.
+- **`src/skills.rs`** is the `skills` module (0.10.2): the rules for `PluginSkill`s, their limits, `validate`, `SkillError`, and a small reader for `SKILL.md`'s frontmatter (top-level `name`, `description` and `compatibility` scalars). It isn't a YAML parser, and must stay that way: the dependency rule below rules out a YAML crate, and the host that serves skills does the authoritative parse.
 - **`src/telemetry.rs`** is the `telemetry` module (0.10.0): names shared with the host (span attributes, host-reserved event codes, the `traceparent` header) and the `traceparent` check behind `trace_headers()`. Constants only, no types.
 - **`tests/wire_compat.rs`** checks wire compatibility with the v0.9.0 and v0.3.0 releases in both directions (rule 6). The old releases are dev-dependencies (`v0_9`, `v0_3`), so plugins never see them.
 - **`tests/readme.rs`** checks that the README's type reference lists exactly the JSON keys and variants of every public type (rule 10).
+- **`tests/skills.rs`** uses `include_skill!` from outside the crate, as a plugin does, on the example skills in `tests/fixtures/skills/`, and checks that the README shows `vault-opt-in/SKILL.md` verbatim.
 - **`README.md`** is the plugin author's reference: exports, sandbox, every field, and deckwatch's actual host behaviour and known host issues.
 - **Dependencies:** `serde` and `serde_json` only. Keep it that way: plugins pay for every dependency in wasm size.
 - **`Cargo.lock` is committed** (decided 2026-11-24), so CI is reproducible. CI passes `--locked` everywhere; after changing dependencies, commit the updated lock file in the same PR. Plugins don't use this lock file; they resolve the SDK's dependencies in their own. Keep it at lockfile format v3, which Cargo writes automatically while `rust-version` is below 1.83, so the MSRV toolchain can read it.
@@ -35,12 +37,15 @@ This crate holds the shared Rust types and helpers that every deckwatch plugin c
 
 deckwatch copies these types by hand in `src/plugins.rs`. Line refs are at deckwatch v0.7.0 (tag on `5c6fdef`, 2026-11-25). Field names are the wire contract; Rust type names may differ.
 
-**As of v0.7.0, every SDK type matches deckwatch's copy field for field, `#[serde]` attributes included** (since 0.10.1; see rule 15). In 2026-11, deckwatch was first ahead of the SDK (rule 2), then behind it after v0.10.0, until its plugin-events work caught up. Re-check after any change on either side: diff the `pub` fields of both files per type, with their `#[serde]` attributes. PLAN Phase 3 and alexconrey/deckwatch#288 (depend on the crate) would make this check unnecessary.
+**As of v0.7.0, every SDK type matches deckwatch's copy field for field, `#[serde]` attributes included** (since 0.10.1; see rule 15), except `PluginMetadata.skills` and its `PluginSkill` and `SkillFile` (0.10.2), which deckwatch doesn't have yet: it ignores the key (deckwatch#430). In 2026-11, deckwatch was first ahead of the SDK (rule 2), then behind it after v0.10.0, until its plugin-events work caught up. Re-check after any change on either side: diff the `pub` fields of both files per type, with their `#[serde]` attributes. PLAN Phase 3 and alexconrey/deckwatch#288 (depend on the crate) would make this check unnecessary.
 
 | SDK item | Purpose | deckwatch |
 |---|---|---|
 | `now()` (wasm32 only) | Host function `extism:host/user::now`, Unix seconds. Use it instead of `SystemTime::now()`, which panics in the sandbox | `host_now_fn`, `src/plugins.rs:868` |
-| `PluginMetadata` | Plugin self-description: name, version, `provides`/`depends_on` ordering, config schema, provisionable resources, MCP tuning fields, `min_deckwatch_version` | `:423` |
+| `PluginMetadata` | Plugin self-description: name, version, `provides`/`depends_on` ordering, config schema, provisionable resources, MCP tuning fields, `min_deckwatch_version`, `skills` (0.10.2); `validate_skills()` | `:423`, without `skills` |
+| `PluginSkill`, `SkillFile` | Agent Skills a plugin contributes in `PluginMetadata.skills`: a name and text files, `SKILL.md` included; `PluginSkill::new`/`with_file`/`validate`, `SkillFile::new` | None yet (deckwatch#430) |
+| `include_skill!` | Builds a `PluginSkill` from a skill directory in the plugin crate, with `include_str!` | n/a (build time) |
+| `skills` | The rules for skills: `validate`, `SkillError`, `is_valid_name`, and the limits (`MAX_FILES`, `MAX_FILE_BYTES`, `MAX_SKILL_BYTES`, `MAX_PLUGIN_BYTES`, …) | None yet; deckwatch can call these when it serves plugin skills (deckwatch#430) |
 | `ConfigField`, `ConfigFieldType` | Plugin config schema entries; `KeyValue` and the `Unknown` catch-all | `:376`, `:310` |
 | `parse_key_value_field` | Parses a `key_value` config value (JSON object of strings; empty means none) | deckwatch validates with its own `validate_key_value_field` (`:322`) |
 | `McpTuningField` | A per-plugin tuning input shown in deckwatch's MCP settings (key, label, placeholder, default) | `:404` |
