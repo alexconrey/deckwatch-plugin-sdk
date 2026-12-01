@@ -1093,7 +1093,7 @@ Unit tests of plain functions don't run the `.wasm`, so they can't catch what on
 
 ```toml
 [dev-dependencies]
-deckwatch-plugin-harness = { git = "https://github.com/alexconrey/deckwatch-plugin-harness", tag = "v0.1.0" }
+deckwatch-plugin-harness = { git = "https://github.com/alexconrey/deckwatch-plugin-harness", tag = "v0.1.1" }
 ```
 
 Its README covers the API and exactly what deckwatch does with each call. Like the unit tests, these run on the host target, and the harness needs Rust 1.96 or newer (wasmtime's minimum), not the SDK's 1.82.

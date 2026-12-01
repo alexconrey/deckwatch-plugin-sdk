@@ -4,6 +4,12 @@ All notable changes to this crate. The format follows [Keep a Changelog](https:/
 
 "Wire" means the JSON exchanged with deckwatch; "source" means Rust code that uses these types. Plugins pin the SDK by tag (`tag = "vX.Y.Z"`), so each section below corresponds to a git tag.
 
+## [0.10.3] - Unreleased
+
+### Documentation
+
+- README, "Testing": pin deckwatch-plugin-harness v0.1.1. It reads plugin output with this SDK's v0.10.2 types, so a plugin's tests see its `skills`; v0.1.0 drops them.
+
 ## [0.10.2] - 2026-12-01
 
 0.10.2 lets plugins contribute Agent Skills (`PluginMetadata.skills`), and lets `provision()` ask the host for ServiceAccounts (`ResourceProvisionResult.wants_service_accounts`). No deckwatch release reads either yet. It is wire-compatible with 0.10.1 in both directions. It's the first release in which a new struct field is a patch-level change: a plugin that builds `PluginMetadata` or `ResourceProvisionResult` with a literal naming every field needs `..Default::default()` or the new field when it moves to this tag. Of the nine live deckwatch plugins, only deckwatch-plugin-example does.
@@ -205,6 +211,7 @@ The `v0.5.1` tag's `Cargo.toml` still says 0.5.0.
 
 The initial `PluginContext`, `PluginResult`, `EnvVarSpec` and `SidecarSpec`. There is no `v0.1.0` tag; it is part of `v0.2.0`'s history.
 
+[0.10.3]: https://github.com/alexconrey/deckwatch-plugin-sdk/compare/v0.10.2...main
 [0.10.2]: https://github.com/alexconrey/deckwatch-plugin-sdk/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/alexconrey/deckwatch-plugin-sdk/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/alexconrey/deckwatch-plugin-sdk/compare/v0.9.0...v0.10.0
