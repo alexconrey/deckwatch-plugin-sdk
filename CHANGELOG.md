@@ -1,10 +1,14 @@
 # Changelog
 
-All notable changes to this crate. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows semantic versioning within 0.x: a minor bump (0.9 → 0.10) may break plugins, and a patch bump doesn't.
+All notable changes to this crate. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows semantic versioning within 0.x: a minor bump (0.9 → 0.10) may break plugins, and a patch bump doesn't, except that from 0.10.2 a patch can add a struct field, which breaks a struct literal that names every field (use `..Default::default()`).
 
 "Wire" means the JSON exchanged with deckwatch; "source" means Rust code that uses these types. Plugins pin the SDK by tag (`tag = "vX.Y.Z"`), so each section below corresponds to a git tag.
 
 ## [0.10.2] - Unreleased
+
+### Versioning
+
+- From this release, a new public struct field is a patch-level change, by the maintainer's decision. Plugins build the SDK's structs with `..Default::default()` and pin the SDK by tag, so only a struct literal that names every field needs updating when it moves to the new tag. Such fields are listed under "Changed (source)". `Cargo.toml` configures `cargo semver-checks` to match.
 
 ### Documentation
 

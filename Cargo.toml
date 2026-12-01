@@ -19,3 +19,12 @@ serde_json = "1"
 # Test-only: plugins never see dev-dependencies.
 v0_9 = { package = "deckwatch-plugin-sdk", git = "https://github.com/alexconrey/deckwatch-plugin-sdk", tag = "v0.9.0" }
 v0_3 = { package = "deckwatch-plugin-sdk", git = "https://github.com/alexconrey/deckwatch-plugin-sdk", tag = "v0.3.0" }
+
+# A new field on a public struct is a patch-level change for this crate (the
+# maintainer's decision, 2026-12-01; CLAUDE.md rule 12). Every struct derives
+# Default and plugins build them with `..Default::default()`, so only struct
+# literals that name every field break, and plugins pin the SDK by tag, so a
+# new tag is always an explicit, tested upgrade. cargo-semver-checks treats
+# this lint as major by default; "minor" lets a 0.x patch release include it.
+[package.metadata.cargo-semver-checks.lints]
+constructible_struct_adds_field = { required-update = "minor" }
