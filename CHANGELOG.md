@@ -6,6 +6,10 @@ All notable changes to this crate. The format follows [Keep a Changelog](https:/
 
 ## [0.10.1] - Unreleased
 
+### Fixed (wire)
+
+- **`McpTuningField.description` and the three fields of `KubernetesObjectRef` may be missing**, and read as empty, as deckwatch reads them (`description` since deckwatch added `McpTuningField`, in v0.6.4; `KubernetesObjectRef` since it arrived, in 0.7.0). SDK 0.10.0 required them, so code that reads plugin output with the SDK's types rejected output deckwatch accepts: a whole `metadata()` over one tuning field without `description`, and an event, or a whole deprovision result, over one object reference with a missing key. Plugins built on the SDK always send all of these keys, so they aren't affected. Found by deckwatch-plugin-harness, which runs plugins with deckwatch's runtime and these types.
+
 ### Added
 
 - `telemetry::code::FIELDS_RELEASED` (`plugin.fields_released`): the host code deckwatch 0.7.0 uses when its field sweep releases a workload's provisioned fields. The SDK's list of reserved codes now matches deckwatch's.
@@ -15,7 +19,7 @@ All notable changes to this crate. The format follows [Keep a Changelog](https:/
 - **Host behaviour now documented for deckwatch v0.7.0** (released 2026-11-25), which reads plugin `events`, deletes `delete_kubernetes_resources` objects, returns the deprovision `message`, fills `trace_context` while exporting OTLP traces, and releases an application's provisioned fields when its last resource goes:
   - README: the sandbox's failed calls and logging channels, the events and tracing section, the type reference, "Host behaviour" (with a v0.6.7 comparison and a new "Status, Kubernetes Events and notifications" section), and "Known host issues" (two new: deckwatch#301 and deckwatch#302; deckwatch#250 is fixed);
   - rustdoc in `src/lib.rs` and `src/telemetry.rs`;
-  - CLAUDE.md's type table: every SDK type now matches deckwatch's copy field for field.
+  - CLAUDE.md's type table: every SDK type now matches deckwatch's copy field for field (and, with the fix above, serde attribute for serde attribute).
 - Corrected two older claims: `PluginMetadata.name` isn't used for logs or the UI (only the MCP tuning block), and `wants_service_account` results aren't shown in the UI or audit log.
 - **Host behaviour re-checked against the v0.7.0 release** (tag on `5c6fdef`). Changes after the first draft, which described deckwatch `main` at `58ff03c`, that affect plugins:
   - more inherited variables are refused: static AWS credentials and the OTLP exporter's headers (deckwatch#298);
