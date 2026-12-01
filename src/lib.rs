@@ -34,6 +34,13 @@
 //! [`PluginContext::trace_headers`]. Names shared with the host live in
 //! [`telemetry`].
 //!
+//! ## Agent Skills
+//!
+//! A plugin can contribute [Agent Skills](https://agentskills.io/specification)
+//! for AI agents in [`PluginMetadata::skills`]. Build each one from a directory
+//! in the plugin crate with [`include_skill!`], and check them in a test with
+//! [`PluginMetadata::validate_skills`]. The rules live in [`skills`].
+//!
 //! See the [README](https://github.com/alexconrey/deckwatch-plugin-sdk) for full
 //! build, test, and release instructions.
 
@@ -41,6 +48,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
+pub mod skills;
 pub mod telemetry;
 
 // ── Host functions ────────────────────────────────────────────────────────────
@@ -338,6 +346,187 @@ pub struct PluginMetadata {
     /// Mirrors `deckwatch::plugins::PluginMetadata::min_deckwatch_version`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_deckwatch_version: Option<String>,
+    /// Agent Skills this plugin contributes, for a host to serve to AI agents
+    /// over MCP while the plugin is enabled. Build them with
+    /// [`include_skill!`], and check them with
+    /// [`validate_skills`](Self::validate_skills): each name starts with this
+    /// metadata's `name` and `-`. See [`PluginSkill`] and [`skills`].
+    ///
+    /// Old plugins don't send it, and it deserializes to an empty vec; an
+    /// empty vec is left out of the JSON, so a plugin without skills sends
+    /// what it sent before. No deckwatch release reads it yet: v0.7.0 and
+    /// v0.6.7 ignore it (deckwatch#430).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<PluginSkill>,
+}
+
+impl PluginMetadata {
+    /// Checks [`skills`](Self::skills) against the rules in [`skills`], with
+    /// this metadata's `name` as the plugin name: [`skills::validate`].
+    ///
+    /// Returns every problem found. Call it in a test, so a skill that a host
+    /// would refuse fails the build instead:
+    ///
+    /// ```
+    /// use deckwatch_plugin_sdk::{PluginMetadata, PluginSkill};
+    ///
+    /// let metadata = PluginMetadata {
+    ///     name: "vault".into(),
+    ///     skills: vec![PluginSkill::new("vault-opt-in").with_file(
+    ///         "SKILL.md",
+    ///         "---\nname: vault-opt-in\ndescription: Opt a Deployment in to Vault.\n---\n",
+    ///     )],
+    ///     ..Default::default()
+    /// };
+    /// assert_eq!(metadata.validate_skills(), Ok(()));
+    /// ```
+    pub fn validate_skills(&self) -> Result<(), Vec<skills::SkillError>> {
+        skills::validate(&self.name, &self.skills)
+    }
+}
+
+// ── Agent Skills ──────────────────────────────────────────────────────────────
+
+/// An [Agent Skill](https://agentskills.io/specification) that a plugin
+/// contributes, in [`PluginMetadata::skills`]: a directory of text files with
+/// a `SKILL.md` at its root, which a host serves to AI agents over MCP (the
+/// `io.modelcontextprotocol/skills` extension) while the plugin is enabled.
+///
+/// Embed the files when the plugin is built, with [`include_skill!`], or with
+/// [`PluginSkill::new`], [`with_file`](Self::with_file) and `include_str!`.
+/// Check them with [`validate`](Self::validate) or
+/// [`PluginMetadata::validate_skills`]; the rules are listed in [`skills`].
+///
+/// Every key may be missing when deserializing (`#[serde(default)]` on the
+/// struct), so one partial entry can't make a host reject the plugin's whole
+/// metadata; validation rejects the skill instead. Serializing always writes
+/// both keys.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PluginSkill {
+    /// The skill's name, which is also its directory name and the `name` in
+    /// its `SKILL.md` frontmatter: lowercase letters, digits and single
+    /// hyphens, starting with the plugin's name and `-`, e.g.
+    /// `"aws-provision-rds"` for the `aws` plugin.
+    pub name: String,
+    /// The skill's files, `SKILL.md` included. Their order doesn't matter.
+    pub files: Vec<SkillFile>,
+}
+
+impl PluginSkill {
+    /// A skill with this name and no files yet.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            files: Vec::new(),
+        }
+    }
+
+    /// Adds a file and returns the skill, for chaining.
+    ///
+    /// ```
+    /// use deckwatch_plugin_sdk::PluginSkill;
+    ///
+    /// let skill = PluginSkill::new("vault-opt-in")
+    ///     .with_file("SKILL.md", "---\nname: vault-opt-in\ndescription: d\n---\n")
+    ///     .with_file("references/annotations.md", "# Annotations\n");
+    /// assert_eq!(skill.files.len(), 2);
+    /// ```
+    pub fn with_file(mut self, path: impl Into<String>, content: impl Into<String>) -> Self {
+        self.files.push(SkillFile::new(path, content));
+        self
+    }
+
+    /// Checks this skill against the rules in [`skills`]: everything
+    /// [`skills::validate`] checks except the rules about a plugin's skills
+    /// together (duplicate names, and [`skills::MAX_PLUGIN_BYTES`]).
+    /// `plugin_name` is the plugin's [`PluginMetadata::name`].
+    ///
+    /// Returns every problem found.
+    pub fn validate(&self, plugin_name: &str) -> Result<(), Vec<skills::SkillError>> {
+        let mut errors = Vec::new();
+        skills::check_skill(plugin_name, self, &mut errors);
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+}
+
+/// One text file of a [`PluginSkill`].
+///
+/// Every key may be missing when deserializing (`#[serde(default)]` on the
+/// struct). Serializing always writes both keys.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SkillFile {
+    /// Path from the skill's directory, with `/` between directories, e.g.
+    /// `"SKILL.md"` or `"references/engines.md"`. A host serves the file at
+    /// `skill://<skill name>/<path>`.
+    pub path: String,
+    /// The file's text. JSON strings are Unicode, so this is always valid
+    /// UTF-8; binary files can't be represented, and validation refuses
+    /// control characters other than tab, line feed and carriage return.
+    pub content: String,
+}
+
+impl SkillFile {
+    /// A file with this path and text.
+    pub fn new(path: impl Into<String>, content: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            content: content.into(),
+        }
+    }
+}
+
+/// Builds a [`PluginSkill`] from a skill directory in your plugin crate,
+/// embedding its files with `include_str!` when the plugin is built.
+///
+/// - The first argument is the skill's directory, relative to the crate root
+///   (the directory with `Cargo.toml`), with `/` between directories. Its last
+///   component is the skill's name.
+/// - `SKILL.md` is always included. List any other files in a second
+///   argument, relative to the skill's directory. A file you don't list isn't
+///   included, so list every file the skill refers to.
+/// - Both arguments must be string literals. A missing file fails the build.
+///
+/// ```rust,ignore
+/// use deckwatch_plugin_sdk::include_skill;
+///
+/// // skills/vault-opt-in/SKILL.md
+/// let skill = include_skill!("skills/vault-opt-in");
+/// assert_eq!(skill.name, "vault-opt-in");
+///
+/// // skills/aws-provision-rds/SKILL.md and two more files
+/// let skill = include_skill!(
+///     "skills/aws-provision-rds",
+///     ["references/engines.md", "scripts/check-quota.sh"]
+/// );
+/// ```
+///
+/// It expands to [`PluginSkill::new`] and [`with_file`](PluginSkill::with_file)
+/// calls: the paths are stored exactly as written, so
+/// [`PluginSkill::validate`] sees any `..` or other path problem.
+#[macro_export]
+macro_rules! include_skill {
+    ($dir:literal $(,)?) => {
+        $crate::include_skill!($dir, [])
+    };
+    ($dir:literal, [$($path:literal),* $(,)?] $(,)?) => {{
+        let dir: &str = $dir;
+        let name = dir.trim_end_matches('/').rsplit('/').next().unwrap_or_default();
+        $crate::PluginSkill::new(name)
+            .with_file(
+                $crate::skills::SKILL_MD,
+                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $dir, "/SKILL.md")),
+            )
+            $(.with_file(
+                $path,
+                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $dir, "/", $path)),
+            ))*
+    }};
 }
 
 /// A provisionable infrastructure resource declared by a plugin.
@@ -1974,6 +2163,8 @@ mod tests {
         check::<VolumeMountSpec>();
         check::<SidecarSpec>();
         check::<PluginEvent>();
+        check::<PluginSkill>();
+        check::<SkillFile>();
         check::<ProvisioningStatus>();
         check::<ConfigFieldType>();
         check::<EventSeverity>();
@@ -2276,5 +2467,65 @@ mod tests {
             assert_eq!(actual, expected);
             assert!(actual.starts_with(code::RESERVED_PREFIX));
         }
+    }
+
+    // ── Agent Skills (0.10.2) ───────────────────────────────────────────────
+
+    const SKILL_MD: &str = "---\nname: vault-opt-in\ndescription: Opt in to Vault.\n---\n";
+
+    #[test]
+    fn skills_omitted_from_json_when_empty() {
+        let json = serde_json::to_value(PluginMetadata::default()).unwrap();
+        assert!(json.get("skills").is_none(), "{json}");
+    }
+
+    #[test]
+    fn plugin_metadata_missing_skills_defaults_to_empty() {
+        // What a plugin built on SDK 0.10.1 or earlier sends.
+        let json = r#"{"name":"old-plugin","version":"0.10.1","description":"","provides":[],"depends_on":[],"optional_depends_on":[],"config_schema":[],"resources":[],"mcp_tuning_fields":[]}"#;
+        let m: PluginMetadata = serde_json::from_str(json).unwrap();
+        assert!(m.skills.is_empty());
+    }
+
+    #[test]
+    fn skills_round_trip() {
+        let m = PluginMetadata {
+            name: "vault".into(),
+            skills: vec![PluginSkill::new("vault-opt-in")
+                .with_file("SKILL.md", SKILL_MD)
+                .with_file("references/annotations.md", "# Annotations\n")],
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&m).unwrap();
+        assert_eq!(
+            json["skills"],
+            serde_json::json!([{
+                "name": "vault-opt-in",
+                "files": [
+                    { "path": "SKILL.md", "content": SKILL_MD },
+                    { "path": "references/annotations.md", "content": "# Annotations\n" }
+                ]
+            }])
+        );
+        let back: PluginMetadata = serde_json::from_value(json).unwrap();
+        assert_eq!(back.skills, m.skills);
+        assert_eq!(back.validate_skills(), Ok(()));
+    }
+
+    // `#[serde(default)]` on both structs: one partial entry must not make the
+    // host reject the plugin's whole metadata. Validation rejects it instead.
+    #[test]
+    fn partial_skill_entries_deserialize_with_defaults() {
+        let m: PluginMetadata = serde_json::from_str(
+            r#"{"name":"vault","skills":[{},{"name":"vault-x","files":[{},{"path":"SKILL.md"}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(m.skills[0], PluginSkill::default());
+        assert_eq!(m.skills[1].name, "vault-x");
+        assert_eq!(
+            m.skills[1].files,
+            [SkillFile::default(), SkillFile::new("SKILL.md", "")]
+        );
+        assert!(m.validate_skills().is_err());
     }
 }

@@ -119,9 +119,12 @@ fn actual() -> BTreeMap<String, BTreeSet<String>> {
         "PluginMetadata",
         keys(&PluginMetadata {
             min_deckwatch_version: Some("0.7.0".into()),
+            skills: vec![PluginSkill::default()],
             ..Default::default()
         }),
     );
+    put("PluginSkill", keys(&PluginSkill::default()));
+    put("SkillFile", keys(&SkillFile::default()));
     put(
         "ConfigField",
         keys(&ConfigField {

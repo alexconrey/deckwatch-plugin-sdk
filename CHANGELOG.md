@@ -9,10 +9,14 @@ All notable changes to this crate. The format follows [Keep a Changelog](https:/
 ### Added (wire)
 
 - **`ResourceProvisionResult.wants_service_accounts`**: ServiceAccounts for the host to create or patch, one per pod identity a resource needs (for example the application's IRSA account and a bootstrap Job's). It replaces raw `ServiceAccount` objects in `kubernetes_resources`, so ServiceAccounts are managed by the host rather than by plugins. A host that reads it creates them before it applies `kubernetes_resources`, and binds no pod to them: the application's pods still get theirs from `apply()`'s `wants_service_account`. No deckwatch release reads it yet: 0.7.0 ignores the field and creates nothing. Empty is left out of the JSON.
+- **`PluginMetadata.skills`** (#36): the [Agent Skills](https://agentskills.io/specification) a plugin contributes, for a host to serve to AI agents over MCP while the plugin is enabled. Each `PluginSkill` is a `name` and its `SkillFile`s (a `path` and its text `content`), `SKILL.md` included, embedded when the plugin is built. Empty is left out of the JSON, older readers ignore the field, and a partial entry still parses. No deckwatch release reads it yet: 0.7.0 and v0.6.7 ignore it (deckwatch#430). With it:
+  - `include_skill!`, which builds a `PluginSkill` from a skill directory in the plugin crate, embedding `SKILL.md` and the files you list with `include_str!`; and `PluginSkill::new`, `PluginSkill::with_file` and `SkillFile::new`;
+  - the `skills` module, with the rules for skills: `PluginSkill::validate`, `skills::validate` (a plugin's whole list) and `PluginMetadata::validate_skills` return every rule broken as a `skills::SkillError`. Also `skills::is_valid_name` and the limits, among them 512 files, 100 KB per file, 400 KB per skill and 1 MB for all of a plugin's skills. The frontmatter check is a small parser of its own, not a YAML parser; the host that serves the skill has the final say.
 
 ### Changed (source)
 
 - `ResourceProvisionResult` gains `wants_service_accounts`, so a struct literal of it that names every field needs the new field, or `..Default::default()`.
+- `PluginMetadata` gains `skills`, so a struct literal of it that names every field needs the new field, or `..Default::default()`.
 
 ### Versioning
 
@@ -21,6 +25,7 @@ All notable changes to this crate. The format follows [Keep a Changelog](https:/
 ### Documentation
 
 - README, "Testing": running the built plugin through deckwatch-plugin-harness, deckwatch's plugin runtime as a library.
+- README, "Agent Skills": writing a skill, with an example; `include_skill!`; the rules; and what a host that serves skills should do. The type reference gains `PluginSkill`, `SkillFile` and `PluginMetadata.skills`.
 
 ## [0.10.1] - 2026-12-01
 
