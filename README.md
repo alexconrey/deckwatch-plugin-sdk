@@ -4,13 +4,13 @@ Shared Rust types for [deckwatch](https://github.com/alexconrey/deckwatch) plugi
 
 | | |
 |---|---|
-| SDK version | 0.10.1 ([release notes](https://github.com/alexconrey/deckwatch-plugin-sdk/releases/tag/v0.10.1)). Items added in 0.10.0 and later are marked with their version, such as *0.10.0* |
+| SDK version | 0.10.2 ([release notes](https://github.com/alexconrey/deckwatch-plugin-sdk/releases/tag/v0.10.2)). Items added in 0.10.0 and later are marked with their version, such as *0.10.0* |
 | Rust | 1.82 or newer (`rust-version`) |
 | Target | `wasm32-unknown-unknown` |
 | Dependencies | `serde`, `serde_json` |
 | Host behaviour documented here | deckwatch [v0.7.0](https://github.com/alexconrey/deckwatch/releases/tag/v0.7.0), released 2026-11-25 (tag on `5c6fdef`). The previous release, v0.6.7, differs a lot. See [differences in the v0.6.7 release](#differences-in-the-v067-release) |
 
-deckwatch keeps its own hand-written copy of these types. Where the two differ, the [type reference](#type-reference) says so.
+deckwatch v0.7.0 has its own hand-written copy of these types. Where the two differ, the [type reference](#type-reference) says so. deckwatch `main` uses this crate's types instead, since [deckwatch#434](https://github.com/alexconrey/deckwatch/pull/434) (2026-12-01, on SDK v0.10.1), so releases after 0.7.0 read plugin output exactly as defined here.
 
 ## Contents
 
@@ -127,7 +127,7 @@ crate-type = ["cdylib"]   # produces a WASM module with exported functions
 
 [dependencies]
 extism-pdk = "1"
-deckwatch-plugin-sdk = { git = "https://github.com/alexconrey/deckwatch-plugin-sdk", tag = "v0.10.1" }
+deckwatch-plugin-sdk = { git = "https://github.com/alexconrey/deckwatch-plugin-sdk", tag = "v0.10.2" }
 serde_json = "1"
 ```
 
