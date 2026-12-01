@@ -4,7 +4,7 @@ Shared Rust types for [deckwatch](https://github.com/alexconrey/deckwatch) plugi
 
 | | |
 |---|---|
-| SDK version | 0.10.0 ([release notes](https://github.com/alexconrey/deckwatch-plugin-sdk/releases/tag/v0.10.0)). Items added in 0.10.0 and later are marked with their version, such as *0.10.0* |
+| SDK version | 0.10.1 ([release notes](https://github.com/alexconrey/deckwatch-plugin-sdk/releases/tag/v0.10.1)). Items added in 0.10.0 and later are marked with their version, such as *0.10.0* |
 | Rust | 1.82 or newer (`rust-version`) |
 | Target | `wasm32-unknown-unknown` |
 | Dependencies | `serde`, `serde_json` |
@@ -126,7 +126,7 @@ crate-type = ["cdylib"]   # produces a WASM module with exported functions
 
 [dependencies]
 extism-pdk = "1"
-deckwatch-plugin-sdk = { git = "https://github.com/alexconrey/deckwatch-plugin-sdk", tag = "v0.10.0" }
+deckwatch-plugin-sdk = { git = "https://github.com/alexconrey/deckwatch-plugin-sdk", tag = "v0.10.1" }
 serde_json = "1"
 ```
 
@@ -420,7 +420,7 @@ An operator-tunable line of guidance for AI agents using deckwatch's MCP server,
 |---|---|---|---|
 | `key` | `String` | required | Key in the plugin's saved `mcp_tuning` map. Use letters, digits and `_` |
 | `label` | `String` | required | Form label, and the line prefix in the MCP instructions |
-| `description` | `String` | **required** | Help text under the field |
+| `description` | `String` | default | Help text under the field. *0.10.1:* SDK 0.10.0 required it; deckwatch never did |
 | `placeholder` | `String` | default | Input placeholder |
 | `default` | `Option<String>` | default, omitted when `None` | Value pre-filled in the form. The host does not use it otherwise |
 
@@ -651,13 +651,13 @@ Event helpers (*0.10.0*): `info`, `warn`, `error` and `push_event`; see [reporti
 
 ### `KubernetesObjectRef`
 
-*0.10.0.* An object in the application's namespace, used in `ResourceDeprovisionResult.delete_kubernetes_resources`. Derives `Default`.
+*0.10.0.* An object in the application's namespace, used in `ResourceDeprovisionResult.delete_kubernetes_resources` and `PluginEvent.object`. Derives `Default`. A missing key reads as empty, as deckwatch 0.7.0 reads it (*0.10.1*; SDK 0.10.0 required all three, so one missing key made the event or deprovision result it was in unreadable).
 
 | Field | Type | JSON | Description |
 |---|---|---|---|
-| `api_version` | `String` | required | API version, e.g. `"v1"` or `"batch/v1"`. The JSON key is `api_version`, not Kubernetes' `apiVersion` |
-| `kind` | `String` | required | Object kind, e.g. `"ServiceAccount"` or `"Job"` |
-| `name` | `String` | required | Object name. There is no namespace field: the object is always in the application's namespace |
+| `api_version` | `String` | default | API version, e.g. `"v1"` or `"batch/v1"`. The JSON key is `api_version`, not Kubernetes' `apiVersion` |
+| `kind` | `String` | default | Object kind, e.g. `"ServiceAccount"` or `"Job"` |
+| `name` | `String` | default | Object name. There is no namespace field: the object is always in the application's namespace |
 
 Constructors:
 
@@ -668,13 +668,13 @@ Constructors:
 | `KubernetesObjectRef::job(name)` | `batch/v1` `Job` |
 
 What deckwatch 0.7.0 does with `delete_kubernetes_resources` (the v0.6.7 release ignores the field):
-- **Kinds:** it deletes only `v1` `ServiceAccount` and `batch/v1` `Job`, matched exactly; anything else is refused.
+- **Kinds:** it deletes only `v1` `ServiceAccount` and `batch/v1` `Job`, matched exactly; anything else is refused, an empty API version or kind included.
 - **Namespace:** only the application's.
 - **Order:** Jobs first, with background propagation so their pods go too, then ServiceAccounts. deckwatch doesn't wait for the Jobs' pods to finish terminating.
 - **ServiceAccounts it keeps:**
   - one still used by any Deployment, CronJob or Job in the namespace (not just the application's);
   - the namespace's `default` ServiceAccount, always.
-- **Validation:** a name that isn't a valid Kubernetes name is refused.
+- **Validation:** a name that isn't a valid Kubernetes name is refused, an empty one included.
 - **Already gone** counts as deleted.
 - **No ownership check** ([deckwatch#329](https://github.com/alexconrey/deckwatch/issues/329)). deckwatch deletes whatever ServiceAccount or Job you name, so only list objects your plugin created. Its in-use check doesn't look at StatefulSets, DaemonSets, ReplicaSets or bare Pods either.
 - **Outcomes** come back in the DELETE response as `kubernetes_resource_deletions`, each `deleted`, `not_found`, `refused` or `failed`. Refusals and failures are logged and counted in metrics, but aren't plugin events.
